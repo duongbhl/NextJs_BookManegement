@@ -4,22 +4,31 @@ import { useEffect, useState } from 'react';
 import BookTable from './BookTable';
 import BookModal from './BookModal';
 import { Book } from '../types/backend';
+import { getBooks, createBook, updateBook, deleteBook } from '@/services/bookService';
 
 
 
 
 export default function BooksPage() {
     const [books, setBooks] = useState<Book[]>([]);
-
+    const [loading, setLoading] = useState(true);
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [editingBook, setEditingBook] = useState<Book | null>(null);
 
-    useEffect(() => {
+    useEffect(() => { 
+        setLoading(true);
         const fetchBooks = async () => {
-            const res = await fetch('http://localhost:8000/blogs');
-            const data = await res.json();
-            setBooks(data);
-        }
+            try {
+                const data = await getBooks();
+                console.log('Books fetched:', data);
+                setBooks(data || []);
+            } catch (error) {
+                console.error('Error fetching books:', error);
+                setBooks([]);
+            } finally {
+                setLoading(false);
+            }
+        };
         fetchBooks();
     }, []);
 
@@ -34,58 +43,38 @@ export default function BooksPage() {
     };
 
     const handleDeleteBook = (id: number) => {
-        const deleteBook = async () => {
-            await fetch(`http://localhost:8000/blogs/${id}`, {
-                method: 'DELETE',
-            });
-        }
         if (window.confirm('Are you sure you want to delete this book?')) {
-            deleteBook();
-            setBooks(books.filter((book) => book.id !== id));
+            const remove = async () => {
+                try {
+                    await deleteBook(id.toString());
+                    setBooks(books.filter((book) => book.id !== id));
+                } catch (error) {
+                    console.error('Error deleting book:', error);
+                }
+            };
+            remove();
         }
     };
 
-    const handleSaveBook = (book: Book) => {
-        const updateBook = async () => {
-            await fetch(`http://localhost:8000/blogs/${book.id}`, {
-                method:  'PUT', 
-                headers: {
-                    'Content-Type': 'application/json',
-                },
-                body: JSON.stringify({
-                    title: book.title,
-                    author: book.author,
-                    content: book.content,
-                }),
-            });
-        };
-
-        const addBook = async () => {
-            await fetch('http://localhost:8000/blogs', {
-                method:  'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                },
-                body: JSON.stringify({
-                    title: book.title, 
-                    author: book.author,
-                    content: book.content,
-                }),
-            });
+    const handleSaveBook = async (book: Book) => {
+        try {
+            if (editingBook) {
+                // Update existing book
+                await updateBook(book.id.toString(), book);
+                setBooks(books.map((b) => (b.id === book.id ? book : b)));
+            } else {
+                // Add new book - remove ID to let Supabase auto-generate
+                const { id, ...bookWithoutId } = book;
+                const newBook = await createBook(bookWithoutId);
+                if (newBook) {
+                    setBooks([...books, newBook]);
+                }
+            }
+            setIsModalOpen(false);
+        } catch (error) {
+            console.error('Error saving book:', error);
+            alert('Error saving book: ' + (error instanceof Error ? error.message : 'Unknown error'));
         }
-
-        if (editingBook) {
-            // Update existing book
-            updateBook();
-            setBooks(books.map((b) => (b.id === book.id ? book : b)));
-        } else {
-            // Add new book
-            addBook();
-            book.id = books.length > 0 ? Math.max(...books.map((b) => b.id)) + 1 : 1;
-            setBooks([...books, book]);
-
-        }
-        setIsModalOpen(false);
     };
 
     const handleCloseModal = () => {
@@ -105,18 +94,26 @@ export default function BooksPage() {
                 </button>
             </div>
 
-            <BookTable
-                books={books}
-                onEdit={handleEditBook}
-                onDelete={handleDeleteBook}
-            />
+            {loading ? (
+                <div className="flex justify-center items-center py-20">
+                    <div className="text-lg text-gray-600">Loading books...</div>
+                </div>
+            ) : (
+                <>
+                    <BookTable
+                        books={books}
+                        onEdit={handleEditBook}
+                        onDelete={handleDeleteBook}
+                    />
 
-            {isModalOpen && (
-                <BookModal
-                    book={editingBook}
-                    onSave={handleSaveBook}
-                    onClose={handleCloseModal}
-                />
+                    {isModalOpen && (
+                        <BookModal
+                            book={editingBook}
+                            onSave={handleSaveBook}
+                            onClose={handleCloseModal}
+                        />
+                    )}
+                </>
             )}
         </div>
     );

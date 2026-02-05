@@ -36,7 +36,7 @@ export default function BookModal({ book, onSave, onClose }: BookModalProps) {
 
     const bookToSave = book
       ? { ...book, ...formData }
-      : { ...formData, id: 0 };
+      : ({ ...formData, id: 0 } as unknown as Book);
 
     onSave(bookToSave);
   };
